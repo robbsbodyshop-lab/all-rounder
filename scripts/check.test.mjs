@@ -71,3 +71,45 @@ test('two valid classic scripts on the same line are not a false positive', () =
   const html = page('<script>let a = 1</script><script>let b = 2</script>');
   assert.deepEqual(checkHtml('sameline.html', html), []);
 });
+
+// --- Inline event handlers built from data (stored-XSS guard) ---
+const handlerProblems = js => checkHtml('h.html', page(`<script>\n${js}\n</script>`))
+  .filter(p => /inline .* handler/.test(p.message));
+
+test('flags ${} interpolated into an inline handler (the profile-ID XSS shape)', () => {
+  const [p, ...rest] = handlerProblems("const html = `<div onclick=\"selectProfile('${uid}')\">x</div>`;");
+  assert.equal(rest.length, 0);
+  assert.match(p.message, /inline onclick handler/);
+  assert.equal(p.line, 5);
+});
+
+test('flags a string concatenated into an inline handler', () => {
+  const [p] = handlerProblems(`const html = '<button onclick="editUser(\\'' + p.id + '\\')">Edit</button>';`);
+  assert.match(p.message, /p\.id/);
+});
+
+test('flags a concatenated expression even when it starts with a number-like name', () => {
+  assert.equal(handlerProblems(`const h = '<b onclick="go(' + i + 1 + ')">';`).length, 1);
+  assert.equal(handlerProblems(`const h = '<b onclick="go(' + i + ')">';`).length, 1);
+});
+
+test('allows Number(...) and numeric literals concatenated into a handler', () => {
+  assert.deepEqual(handlerProblems(`const h = '<b onclick="deleteLog(' + Number(i) + ')">x</b>' + '<b onclick="go(' + 3 + ')">';`), []);
+});
+
+test('allows static inline handlers, including quoted key checks', () => {
+  assert.deepEqual(handlerProblems("const h = `<div onclick=\"openAddUser()\" onkeydown=\"if(event.key==='Enter'||event.key===' ')openAddUser()\">+</div>`;"), []);
+});
+
+test('ignores attributes that merely contain "on" (data-mark-done) and escaped data-* values', () => {
+  assert.deepEqual(handlerProblems("const h = `<button data-mark-done=\"${a}:${b}\" data-profile-id=\"${escapeHtml(uid)}\">Done</button>`;"), []);
+});
+
+test('escapeHtml() inside a handler is still flagged: entities are decoded before the JS runs', () => {
+  const [p] = handlerProblems("const h = `<b onclick=\"go('${escapeHtml(id)}')\">x</b>`;");
+  assert.match(p.message, /escapeHtml\(\) does not make handler JS safe/);
+});
+
+test('an expression containing the attribute quote is still flagged (fails closed)', () => {
+  assert.equal(handlerProblems(`const h = '<b onclick="go(' + (a ? "x" : "y") + ')">';`).length, 1);
+});

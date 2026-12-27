@@ -108,11 +108,44 @@ function checkJsonBlock(file, block, problems) {
   }
 }
 
+// Stored data is attacker-writable (open Firebase rules), so JS must never build an
+// inline event handler (onclick="...") from a value: a crafted value breaks out of the
+// handler's string and runs. escapeHtml() does not help there, because the browser
+// decodes &#39; back to ' before it runs handler code. Only Number(...) and numeric
+// literals are allowed. Anything else goes in a data-* attribute and a delegated listener.
+const HANDLER_ATTR_RE = /(?:^|\s)(on[a-z]+)\s*=\s*(["'])/gm;
+const SAFE_HANDLER_VALUE_RE = /^(?:\d+(?:\.\d+)?|Number\([^()]*\))$/;
+
+function checkInlineHandlers(file, blocks, problems) {
+  for (const b of blocks) {
+    for (const m of b.body.matchAll(HANDLER_ATTR_RE)) {
+      const [, name, quote] = m;
+      const start = m.index + m[0].length;
+      const end = b.body.slice(start).search(new RegExp(`[${quote}\\n]`));
+      const value = b.body.slice(start, end === -1 ? undefined : start + end);
+      const jsQuote = quote === '"' ? "'" : '"';
+      const exprs = [
+        ...[...value.matchAll(/\$\{([^}]*)\}?/g)].map(x => x[1]),
+        ...[...value.matchAll(new RegExp(`[${jsQuote}\`]\\s*\\+\\s*(.+?)\\s*(?:\\+\\s*[${jsQuote}\`]|$)`, 'g'))].map(x => x[1]),
+      ].map(e => e.trim());
+      const bad = exprs.find(e => !SAFE_HANDLER_VALUE_RE.test(e));
+      if (bad === undefined) continue;
+      const hint = /escapeHtml/.test(bad) ? ' escapeHtml() does not make handler JS safe: entities are decoded before it runs.' : '';
+      problems.push({
+        file,
+        line: b.line + lineAt(b.body, m.index + m[0].indexOf(name)) - 1,
+        message: `inline ${name} handler built from a value (\`${bad}\`).${hint} Put the value in a data-* attribute and read it in a delegated listener (or wrap a number in Number()). See docs/coding-standards.md.`,
+      });
+    }
+  }
+}
+
 /** Run every check on one HTML document. Returns a list of problems (empty = pass). */
 export function checkHtml(file, html) {
   const problems = [];
   const blocks = inlineScripts(html);
   checkClassicScripts(file, blocks.filter(b => CLASSIC_TYPES.has(b.type)), problems);
+  checkInlineHandlers(file, blocks.filter(b => CLASSIC_TYPES.has(b.type) || b.type === 'module'), problems);
   for (const b of blocks) {
     if (b.type === 'module') checkModuleScript(file, b, problems);
     else if (b.type === 'importmap' || b.type.endsWith('json')) checkJsonBlock(file, b, problems);
