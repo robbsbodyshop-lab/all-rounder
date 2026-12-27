@@ -16,3 +16,4 @@ Copy [`0000-template.md`](0000-template.md) to the next number. Keep it under a 
 | [0001](0001-single-file-no-build-apps.md) | Each app is a single self-contained HTML file | Accepted (recorded retroactively) |
 | [0002](0002-firebase-rtdb-with-local-cache.md) | Firebase Realtime Database with open rules and a local cache | Accepted (recorded retroactively) |
 | [0003](0003-zero-dependency-checks.md) | Deterministic checks with Node built-ins only | Accepted |
+| [0004](0004-normalize-profiles-on-read.md) | Normalize stored profiles on read; save them one account at a time | Proposed |

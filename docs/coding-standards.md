@@ -53,12 +53,22 @@ database, because the rules are open ([ADR 0002](adr/0002-firebase-rtdb-with-loc
 
 - **Stored data shapes are a one-way door.** Firebase data is shared across devices and family
   members. Old clients and old data must keep working:
-  - Add fields with defaults, and normalize on load (see `loadUserData()` and
-    `normalizeProfile()` in `index.html`).
+  - Add fields with defaults, and normalize on read (see `loadUserData()` and
+    `normalizeProfiles()` in `index.html`).
   - Never rename or delete a stored key without a migration plus an ADR.
+- **Page load never overwrites or deletes shared data.** A device with a stale cache would
+  otherwise overwrite everyone's data just by being opened. The only write allowed at load is
+  creating a record that doesn't exist yet: `loadUserData()` seeds an empty
+  `allRounder/users/<id>` ([ADR 0004](adr/0004-normalize-profiles-on-read.md)).
+- **Write one record at a time.** Never `set()` a whole shared collection from this device's
+  copy, which may be days old. Profiles are saved one account at a time by `saveProfile(uid)`.
+- When a close or reset function clears shared UI state (`pendingUser`, `editingUserId`), copy
+  what you still need into a local variable before you call it. `submitPin()` and `editUser()`
+  both lost their profile ID this way.
 - Each app writes only under its own Firebase path (`allRounder`, `upkeepMaintenance`).
-- Every write goes through the app's single save function (`save()`), which updates the local
-  cache and then Firebase, and updates the sync indicator.
+- Every write goes through the app's save function, which updates the local cache and then
+  Firebase: `save()` for a profile's training state (it also updates the sync indicator),
+  `saveProfile(uid)` for an account.
 
 ## UI
 
