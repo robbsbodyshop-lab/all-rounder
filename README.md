@@ -6,6 +6,8 @@ This repo hosts three standalone tools:
 - **`maintenance.html`** — [Upkeep](#upkeep--maintenance-tracker), a maintenance schedule tracker for possessions, vehicles, and household items
 - **`mascot-pendant-optimizer.html`** — [Mascot Pendant Optimizer](#mascot-pendant-optimizer), a 3D-printable pendant STL generator
 
+**Changing the code?** Run `node scripts/check.mjs` (Node 20+, no install needed). It also runs in CI and after every Claude Code edit. Domain terms, decisions and rules are in [`docs/`](docs/); the agent workflow is in [`CLAUDE.md`](CLAUDE.md).
+
 ---
 
 ## Dual-User Workout Tracker
