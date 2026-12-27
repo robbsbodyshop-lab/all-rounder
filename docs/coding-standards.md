@@ -38,9 +38,12 @@ database, because the rules are open ([ADR 0002](adr/0002-firebase-rtdb-with-loc
 - Escape all of it with `escapeHtml()` before putting it into `innerHTML`, including
   attribute values. It handles `& < > " '`. Each app defines its own: in `index.html` it is
   under the `HTML ESCAPING` banner. Replacing only `<` is not enough.
-- Never interpolate stored values into inline event handlers
-  (`onclick="selectProfile('${id}')"`). Put the value in a `data-*` attribute (escaped) and
-  read it in a delegated handler, as `renderProfileCards()` and `renderManageAccounts()` do.
+- **Never build an inline event handler from a value** *(enforced)*
+  (`onclick="selectProfile('${id}')"`, or `'... onclick="go(' + x + ')"'`). `escapeHtml()`
+  doesn't help here, because the browser decodes `&#39;` back to `'` before it runs handler
+  code. Put the value in a `data-*` attribute (escaped) and read it in a delegated handler,
+  as `renderProfileCards()` and `renderManageAccounts()` do. The checker allows only
+  `Number(...)` and numeric literals, for example `toggleDay(' + Number(i) + ')`.
 - Never put a stored value into a `style` attribute unvalidated. Profile accents go through
   `safeAccent()`, which allows only `#rrggbb`.
 - Prefer `textContent` when no markup is needed.

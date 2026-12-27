@@ -2403,7 +2403,7 @@ function renderLog() {
   const body = document.getElementById('logBody'), empty = document.getElementById('emptyLog');
   if (!S.log || !S.log.length) { body.innerHTML = ''; empty.style.display = 'block'; return; }
   empty.style.display = 'none';
-  body.innerHTML = S.log.map((e, i) => '<tr><td>' + escapeHtml(e.date) + '</td><td>' + escapeHtml(e.session) + '</td><td>Wk ' + escapeHtml(e.week) + '</td><td style="color:' + (e.mode === 'Standard' ? 'var(--cyan)' : (e.mode === 'Taper/Deload' ? 'var(--silver)' : '#e8736f')) + '">' + escapeHtml(e.mode) + '</td><td style="color:var(--text-muted);max-width:220px;word-break:break-word;font-size:.71rem">' + (e.note ? escapeHtml(e.note) : '\u2014') + '</td><td><button class="del-btn" onclick="deleteLog(' + i + ')">\u2715</button></td></tr>').join('');
+  body.innerHTML = S.log.map((e, i) => '<tr><td>' + escapeHtml(e.date) + '</td><td>' + escapeHtml(e.session) + '</td><td>Wk ' + escapeHtml(e.week) + '</td><td style="color:' + (e.mode === 'Standard' ? 'var(--cyan)' : (e.mode === 'Taper/Deload' ? 'var(--silver)' : '#e8736f')) + '">' + escapeHtml(e.mode) + '</td><td style="color:var(--text-muted);max-width:220px;word-break:break-word;font-size:.71rem">' + (e.note ? escapeHtml(e.note) : '\u2014') + '</td><td><button class="del-btn" onclick="deleteLog(' + Number(i) + ')">\u2715</button></td></tr>').join('');
 }
 
 // ═══════════════════════════════════════════════════
@@ -2502,7 +2502,7 @@ function render() {
     if (isWife()) {
       if (day.sessionId === 'core') {
         card.className = 'day-card' + (isComp ? ' completed' : '');
-        card.innerHTML = '<div class="day-header"><div class="day-label">' + day.day + '</div><div class="day-title">' + day.title + '</div><button class="day-check" onclick="event.stopPropagation();toggleDay(' + i + ')">' + (isComp ? '\u2713' : '') + '</button></div><div class="day-body"><div style="text-align:center;padding:.5rem;color:var(--text-muted);font-size:.72rem">' + WIFE_CORE.name + ' \u2022 ' + WIFE_CORE.duration + '</div><button class="open-builder-btn" onclick="openBuilder(' + i + ',event)">View Core Routine</button></div>';
+        card.innerHTML = '<div class="day-header"><div class="day-label">' + day.day + '</div><div class="day-title">' + day.title + '</div><button class="day-check" onclick="event.stopPropagation();toggleDay(' + Number(i) + ')">' + (isComp ? '\u2713' : '') + '</button></div><div class="day-body"><div style="text-align:center;padding:.5rem;color:var(--text-muted);font-size:.72rem">' + WIFE_CORE.name + ' \u2022 ' + WIFE_CORE.duration + '</div><button class="open-builder-btn" onclick="openBuilder(' + Number(i) + ',event)">View Core Routine</button></div>';
       } else if (day.sessionId === null) {
         card.className = 'day-card rest-day';
         card.innerHTML = '<div class="day-header"><div class="day-label">' + day.day + '</div><div class="day-title">' + day.title + '</div><div style="width:25px"></div></div><div class="day-body"><div class="rest-content">\u2b24 Complete Rest</div></div>';
@@ -2516,8 +2516,8 @@ function render() {
           });
         }
         bodyHtml += '</div>';
-        bodyHtml += '<button class="open-builder-btn" onclick="openBuilder(' + i + ',event)">View Full Workout</button>';
-        card.innerHTML = '<div class="day-header"><div class="day-label">' + day.day + '</div><div class="day-title">' + day.title + '</div><button class="day-check" onclick="event.stopPropagation();toggleDay(' + i + ')">' + (isComp ? '\u2713' : '') + '</button></div><div class="day-body">' + bodyHtml + '</div>';
+        bodyHtml += '<button class="open-builder-btn" onclick="openBuilder(' + Number(i) + ',event)">View Full Workout</button>';
+        card.innerHTML = '<div class="day-header"><div class="day-label">' + day.day + '</div><div class="day-title">' + day.title + '</div><button class="day-check" onclick="event.stopPropagation();toggleDay(' + Number(i) + ')">' + (isComp ? '\u2713' : '') + '</button></div><div class="day-body">' + bodyHtml + '</div>';
       }
     } else {
       card.className = 'day-card' + (isComp ? ' completed' : '') + (day.type === 'rest' ? ' rest-day' : '');
@@ -2554,8 +2554,8 @@ function render() {
           const planned = Object.entries(bData).filter(([k, v]) => !k.endsWith('-note') && v && v !== 'custom').map(([, v]) => '<li>' + v + '</li>').join('');
           if (planned) body += '<div class="workout-block"><span class="block-tag tag-planned">Planned</span><ul class="workout-list">' + planned + '</ul></div>';
         }
-        if (!isBBM() && (cfg || day.type !== 'endurance')) body += '<button class="open-builder-btn" onclick="openBuilder(' + i + ',event)">' + (hasPlan ? '\u270e Edit Workout Plan' : '+ Plan This Workout') + '</button>';
-        card.innerHTML = '<div class="day-header"><div class="day-label">' + day.day + '</div><div class="day-title">' + day.title + '</div><button class="day-check" onclick="event.stopPropagation();toggleDay(' + i + ')">' + (isComp ? '\u2713' : '') + '</button></div><div class="day-body">' + body + '</div>';
+        if (!isBBM() && (cfg || day.type !== 'endurance')) body += '<button class="open-builder-btn" onclick="openBuilder(' + Number(i) + ',event)">' + (hasPlan ? '\u270e Edit Workout Plan' : '+ Plan This Workout') + '</button>';
+        card.innerHTML = '<div class="day-header"><div class="day-label">' + day.day + '</div><div class="day-title">' + day.title + '</div><button class="day-check" onclick="event.stopPropagation();toggleDay(' + Number(i) + ')">' + (isComp ? '\u2713' : '') + '</button></div><div class="day-body">' + body + '</div>';
       }
     }
     grid.appendChild(card);

@@ -25,8 +25,10 @@ in three places:
 ## Consequences
 
 - No `node_modules`, no lockfile, nothing to update. Needs Node 20 or newer.
-- Catches parse errors, duplicate top-level functions, invalid import maps and Firebase SDK
-  drift. It does **not** catch runtime errors, type errors or style. Those still need a
+- Catches parse errors, duplicate top-level functions, invalid import maps, Firebase SDK
+  drift, and inline event handlers built from values (a stored-XSS shape). These are
+  pattern checks, not a parser: `setAttribute('onclick', …)` or unescaped `innerHTML` text
+  are not caught. It does **not** catch runtime errors, type errors or style. Those still need a
   browser check (see `docs/coding-standards.md`, "Verification").
 - New rules go into `checkHtml()` with a test in `scripts/check.test.mjs`.
 - Revisit if we need real linting (for example, banning `innerHTML` with unescaped data). At
