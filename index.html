@@ -777,10 +777,22 @@ function showSync(status) {
 }
 
 // ═══════════════════════════════════════════════════
+//  HTML ESCAPING — anything read from Firebase or localStorage is
+//  untrusted (open database rules). Escape it before it goes into
+//  innerHTML or an attribute. See docs/coding-standards.md.
+// ═══════════════════════════════════════════════════
+function escapeHtml(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[ch]));
+}
+
+// ═══════════════════════════════════════════════════
 //  USER PROFILE SYSTEM (multi-user)
 // ═══════════════════════════════════════════════════
 const ACCENT_POOL = ['#22d3ee','#e8736f','#34d399','#a78bfa','#fbbf24','#f472b6'];
 function nextAccent() { return ACCENT_POOL[Object.keys(profiles).length % ACCENT_POOL.length]; }
+// Accents are stored data that ends up in style attributes; allow only #rrggbb
+// (the render code appends a 2-digit alpha, e.g. `${accent}22`).
+function safeAccent(color) { return /^#[0-9a-f]{6}$/i.test(color) ? color : ACCENT_POOL[0]; }
 function generateUserId() { return 'user_' + Date.now() + '_' + Math.random().toString(36).slice(2, 9); }
 
 let profiles = JSON.parse(localStorage.getItem('ar_profiles') || 'null') || {};
@@ -811,7 +823,7 @@ function saveProfiles() {
 function normalizeProfile(uid, p) {
   const out = { name: p.name || (uid === 'user1' ? 'Husband' : uid === 'user2' ? 'Wife' : 'User'), pin: p.pin || '' };
   out.programType = p.programType || (uid === 'user2' ? 'wife' : 'viada');
-  out.accent = p.accent || (uid === 'user1' ? '#22d3ee' : uid === 'user2' ? '#e8736f' : ACCENT_POOL[0]);
+  out.accent = safeAccent(p.accent || (uid === 'user1' ? '#22d3ee' : uid === 'user2' ? '#e8736f' : ACCENT_POOL[0]));
   return out;
 }
 
@@ -840,11 +852,11 @@ function renderProfileCards() {
   const uids = Object.keys(profiles);
   const cards = uids.map(uid => {
     const p = profiles[uid];
-    const accent = p.accent || nextAccent();
-    const initial = (p.name || 'U')[0].toUpperCase();
-    return `<div class="profile-card" role="button" tabindex="0" onclick="selectProfile('${uid}')" onkeydown="if(event.key==='Enter'||event.key===' ')selectProfile('${uid}')" style="--profile-accent:${accent}">
+    const accent = safeAccent(p.accent || nextAccent());
+    const initial = escapeHtml((p.name || 'U')[0].toUpperCase());
+    return `<div class="profile-card" role="button" tabindex="0" data-profile-id="${escapeHtml(uid)}" style="--profile-accent:${accent}">
       <div class="profile-avatar" style="background:${accent}22;border-color:${accent}88;color:${accent}">${initial}</div>
-      <div class="profile-name">${(p.name || 'User').replace(/</g,'&lt;')}</div>
+      <div class="profile-name">${escapeHtml(p.name || 'User')}</div>
       <div class="profile-role">${p.pin ? 'PIN Protected' : 'Tap to enter'}</div>
     </div>`;
   }).join('');
@@ -854,10 +866,20 @@ function renderProfileCards() {
     <div class="profile-role">Start your journey</div>
   </div>`;
   c.innerHTML = cards + addCard;
+  // Delegated handlers: the profile ID travels in a data attribute, never inside
+  // inline JS, so a crafted Firebase key can't break out into script.
+  const cardFor = e => e.target.closest('[data-profile-id]');
+  c.onclick = e => { const card = cardFor(e); if (card) selectProfile(card.dataset.profileId); };
+  c.onkeydown = e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const card = cardFor(e);
+    if (card) selectProfile(card.dataset.profileId);
+  };
 }
 
 function selectProfile(uid) {
   const p = profiles[uid];
+  if (!p) return;
   if (p.pin) {
     pendingUser = uid;
     document.getElementById('pinTitle').textContent = p.name + "'s PIN";
@@ -917,7 +939,7 @@ function switchUser() {
 function applyUserTheme(uid) {
   const p = profiles[uid];
   if (!p) return;
-  const accent = p.accent || '#22d3ee';
+  const accent = safeAccent(p.accent);
   document.documentElement.style.setProperty('--accent', accent);
   const dot = document.getElementById('userBadgeDot');
   if (dot) dot.style.background = accent;
@@ -948,15 +970,21 @@ function renderManageAccounts() {
     const progLabel = PROGRAM_LABELS[p.programType] || p.programType || 'Viada';
     return `<div class="manage-account-row">
       <div class="manage-account-info">
-        <span class="manage-account-name">${(p.name || 'User').replace(/</g,'&lt;')}</span>
-        <span class="manage-account-program">${progLabel}</span>
+        <span class="manage-account-name">${escapeHtml(p.name || 'User')}</span>
+        <span class="manage-account-program">${escapeHtml(progLabel)}</span>
       </div>
       <div class="manage-account-actions">
-        <button class="btn-sm btn-cyan" onclick="editUser('${uid}')">Edit</button>
-        <button class="btn-sm btn-red" onclick="deleteUser('${uid}')">Delete</button>
+        <button class="btn-sm btn-cyan" data-action="edit" data-profile-id="${escapeHtml(uid)}">Edit</button>
+        <button class="btn-sm btn-red" data-action="delete" data-profile-id="${escapeHtml(uid)}">Delete</button>
       </div>
     </div>`;
   }).join('') || '<div class="manage-empty">No crew yet. Add your first account below.</div>';
+  list.onclick = e => {
+    const btn = e.target.closest('button[data-action]');
+    if (!btn || !profiles[btn.dataset.profileId]) return;
+    if (btn.dataset.action === 'edit') editUser(btn.dataset.profileId);
+    else if (btn.dataset.action === 'delete') deleteUser(btn.dataset.profileId);
+  };
 }
 
 function editUser(uid) {
@@ -2375,7 +2403,7 @@ function renderLog() {
   const body = document.getElementById('logBody'), empty = document.getElementById('emptyLog');
   if (!S.log || !S.log.length) { body.innerHTML = ''; empty.style.display = 'block'; return; }
   empty.style.display = 'none';
-  body.innerHTML = S.log.map((e, i) => '<tr><td>' + e.date + '</td><td>' + e.session + '</td><td>Wk ' + e.week + '</td><td style="color:' + (e.mode === 'Standard' ? 'var(--cyan)' : (e.mode === 'Taper/Deload' ? 'var(--silver)' : '#e8736f')) + '">' + e.mode + '</td><td style="color:var(--text-muted);max-width:220px;word-break:break-word;font-size:.71rem">' + (e.note || '\u2014') + '</td><td><button class="del-btn" onclick="deleteLog(' + i + ')">\u2715</button></td></tr>').join('');
+  body.innerHTML = S.log.map((e, i) => '<tr><td>' + escapeHtml(e.date) + '</td><td>' + escapeHtml(e.session) + '</td><td>Wk ' + escapeHtml(e.week) + '</td><td style="color:' + (e.mode === 'Standard' ? 'var(--cyan)' : (e.mode === 'Taper/Deload' ? 'var(--silver)' : '#e8736f')) + '">' + escapeHtml(e.mode) + '</td><td style="color:var(--text-muted);max-width:220px;word-break:break-word;font-size:.71rem">' + (e.note ? escapeHtml(e.note) : '\u2014') + '</td><td><button class="del-btn" onclick="deleteLog(' + i + ')">\u2715</button></td></tr>').join('');
 }
 
 // ═══════════════════════════════════════════════════
@@ -2423,7 +2451,7 @@ function render() {
   var totalAct = isWife() ? 4 : days.filter(d => d.type !== 'rest').length;
   var strTotal = isWife() ? 4 : (isBBM() ? days.filter(d => d.type === 'strength').length : (isJ3U() ? 4 : (isUntamed() ? 5 : 3)));
   const pct = Math.round((done / totalAct) * 100);
-  document.getElementById('statWeek').innerHTML = S.week + ' <span>/ ' + S.totalWeeks + '</span>';
+  document.getElementById('statWeek').innerHTML = escapeHtml(S.week) + ' <span>/ ' + S.totalWeeks + '</span>';
   if (isWife()) {
     var ph = getPhaseForWeek(S.week);
     document.getElementById('statMode').textContent = ph.name + ' Phase';
