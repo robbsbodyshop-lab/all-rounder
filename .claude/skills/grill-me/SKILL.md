@@ -1,6 +1,7 @@
 ---
 name: grill-me
-description: Interview the user hard about a plan, feature, or design before any code is written, to flush out gaps, contradictions, unstated assumptions, and risky decisions. Use when the user says "grill me", "poke holes in this", "stress-test my plan", "what am I missing", or describes something they are about to build and wants it pressure-tested first.
+description: 'Interview the user hard about a plan, feature, or design before any code is written, to flush out gaps, contradictions, unstated assumptions, and risky decisions. Use when the user types "grill: <idea>" or "/grill-me", says "grill me", "poke holes in this", "stress-test my plan", "what am I missing", or describes something they are about to build and wants it pressure-tested first. This is Phase 1 of the workflow in CLAUDE.md.'
+argument-hint: <idea to pressure-test>
 ---
 
 # Grill Me
@@ -18,7 +19,9 @@ Your job is to find the holes in what the user is about to build **before** deve
 
 ## How to run it
 
-1. **Get the pitch.** If the user hasn't described what they're building, ask for it in one or two sentences. If the repo already contains related code, skim it first.
+1. **Get the pitch.** The idea is: $ARGUMENTS. If that's empty and the user hasn't described what they're building, ask for it in one or two sentences.
+   **Do your homework silently before the first question:** read `docs/glossary.md`, `docs/adr/README.md` (and any ADR that touches the area), `docs/coding-standards.md`, and only the relevant sections of the affected app (see "Repo at a glance" in `CLAUDE.md`). Never ask what these already answer.
+   Use glossary terms in your questions. If the pitch or the code uses a term that conflicts with the glossary, name the mismatch as one of your questions. If the idea would break an accepted ADR, say so up front.
 2. **Grill, branch by branch.** Work through the areas below that apply, most dangerous first. Skip ones that clearly don't apply.
 3. **Stop when the tree is resolved:** every branch has a decision, or the user explicitly parks it as "decide later". Typically 8–20 questions. The user can say "stop" or "enough" at any time.
 4. **Hand back the summary** (format below).
@@ -57,4 +60,8 @@ When the grilling ends, reply with:
 <the smallest shippable version, 2–4 sentences>
 ```
 
-Then ask whether the user wants it saved to a file (e.g. `docs/<feature>-decisions.md`) or turned into a spec or task list. Do not start building until they say so.
+Add two lines under the summary:
+- **Size:** `Direct` (fits one clean session) or `Spec + Tickets` (larger, or touches more than one app). Give one reason.
+- **Glossary / ADR changes:** new terms to add, mismatches to fix, or a decision that needs an ADR, or "none".
+
+Then ask whether the user wants it saved, turned into a spec (`/spec`), or built directly (Direct size only). Do not start building until they say so.
