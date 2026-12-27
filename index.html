@@ -795,30 +795,24 @@ function nextAccent() { return ACCENT_POOL[Object.keys(profiles).length % ACCENT
 function safeAccent(color) { return /^#[0-9a-f]{6}$/i.test(color) ? color : ACCENT_POOL[0]; }
 function generateUserId() { return 'user_' + Date.now() + '_' + Math.random().toString(36).slice(2, 9); }
 
-let profiles = JSON.parse(localStorage.getItem('ar_profiles') || 'null') || {};
+let profiles = normalizeProfiles(JSON.parse(localStorage.getItem('ar_profiles') || 'null'));
 let currentUser = localStorage.getItem('ar_currentUser') || null;
 let pendingUser = null;
 let editingUserId = null;
 
-function migrateProfiles() {
-  const raw = JSON.parse(localStorage.getItem('ar_profiles') || 'null');
-  if (raw && (raw.user1 || raw.user2)) {
-    profiles = {};
-    if (raw.user1) profiles['user1'] = { name: raw.user1.name || 'Husband', pin: raw.user1.pin || '', programType: 'viada', accent: '#22d3ee' };
-    if (raw.user2) profiles['user2'] = { name: raw.user2.name || 'Wife', pin: raw.user2.pin || '', programType: 'wife', accent: '#e8736f' };
-    localStorage.setItem('ar_profiles', JSON.stringify(profiles));
-    saveProfiles();
-  }
-  const cu = localStorage.getItem('ar_currentUser');
-  if (cu && (cu === 'user1' || cu === 'user2') && profiles[cu]) currentUser = cu;
-}
-
-function saveProfiles() {
+// Save one account: write it (or remove it, if it was deleted) under its own key. Never
+// set() the whole list: this device's copy is read only at page load, so a phone left open
+// or offline would delete accounts added on other devices since. See ADR 0004.
+function saveProfile(uid) {
   localStorage.setItem('ar_profiles', JSON.stringify(profiles));
   if (firebaseReady) {
-    db.ref('allRounder/config/profiles').set(profiles);
+    const ref = db.ref('allRounder/config/profiles/' + uid);
+    if (hasProfile(uid)) ref.set(profiles[uid]); else ref.remove();
   }
 }
+
+// Own keys only: a profile ID such as "toString" must not match Object.prototype.
+function hasProfile(uid) { return Object.prototype.hasOwnProperty.call(profiles, uid); }
 
 function normalizeProfile(uid, p) {
   const out = { name: p.name || (uid === 'user1' ? 'Husband' : uid === 'user2' ? 'Wife' : 'User'), pin: p.pin || '' };
@@ -827,16 +821,27 @@ function normalizeProfile(uid, p) {
   return out;
 }
 
+// Stored profiles are normalized every time they are read (local cache or Firebase), so
+// the original two-profile format ({ user1:{name,pin}, user2:{name,pin} }) keeps working
+// with no migration. Reading never writes: only a person's action (saveProfile) does, one
+// account at a time, so a device with a stale cache can't overwrite other accounts.
+// See docs/adr/0004-normalize-profiles-on-read.md.
+function normalizeProfiles(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [uid, p] of Object.entries(raw)) {
+    if (uid !== '__proto__' && p && typeof p === 'object') out[uid] = normalizeProfile(uid, p);
+  }
+  return out;
+}
+
 function loadProfilesFromFirebase() {
   if (!firebaseReady) return;
   db.ref('allRounder/config/profiles').once('value').then(snap => {
     if (snap.val()) {
-      const remote = snap.val();
+      const remote = normalizeProfiles(snap.val());
       if (Object.keys(remote).length > 0) {
-        profiles = {};
-        for (const [uid, p] of Object.entries(remote)) {
-          profiles[uid] = normalizeProfile(uid, p);
-        }
+        profiles = remote;
         localStorage.setItem('ar_profiles', JSON.stringify(profiles));
       }
       renderProfileCards();
@@ -893,10 +898,13 @@ function selectProfile(uid) {
 }
 
 function submitPin() {
+  const uid = pendingUser;
+  const p = profiles[uid];
+  if (!p) { closePinOverlay(); return; } // profile was removed while the PIN prompt was open
   const val = document.getElementById('pinInput').value;
-  if (val === profiles[pendingUser].pin) {
-    closePinOverlay();
-    loginAs(pendingUser);
+  if (val === p.pin) {
+    closePinOverlay(); // clears pendingUser, so log in with the ID saved above
+    loginAs(uid);
   } else {
     document.getElementById('pinError').textContent = 'Incorrect PIN. Try again.';
     document.getElementById('pinInput').value = '';
@@ -914,6 +922,8 @@ function closePinOverlay() {
 }
 
 function loginAs(uid) {
+  // Never log in as an unknown ID: state would be read and written under allRounder/users/<that id>.
+  if (!hasProfile(uid)) return;
   currentUser = uid;
   localStorage.setItem('ar_currentUser', uid);
   applyUserTheme(uid);
@@ -958,7 +968,8 @@ function openSetup() {
 
 function closeSetup() {
   document.getElementById('setupOverlay').classList.remove('open');
-  editingUserId = null;
+  // editingUserId belongs to the add/edit form (openAddUser/closeAddUser). editUser() calls
+  // this after setting it, so clearing it here turned every Edit into "create a new account".
 }
 
 function renderManageAccounts() {
@@ -1006,7 +1017,7 @@ function deleteUser(uid) {
     localStorage.removeItem('ar_currentUser');
     document.getElementById('profileOverlay').classList.remove('hidden');
   }
-  saveProfiles();
+  saveProfile(uid);
   renderProfileCards();
   renderManageAccounts();
   showToast('Account removed.');
@@ -1032,17 +1043,24 @@ function saveAddUser() {
   const pin = document.getElementById('addUserPin').value.trim();
   const programType = document.getElementById('addUserProgram').value || 'viada';
   const accent = nextAccent();
-  if (editingUserId) {
-    profiles[editingUserId].name = name;
-    profiles[editingUserId].pin = pin;
-    profiles[editingUserId].programType = programType;
+  let uid = editingUserId;
+  if (uid && !hasProfile(uid)) { // removed while the form was open
+    showToast('That account no longer exists.');
+    closeAddUser();
+    renderProfileCards();
+    return;
+  }
+  if (uid) {
+    profiles[uid].name = name;
+    profiles[uid].pin = pin;
+    profiles[uid].programType = programType;
     showToast('Account updated!');
   } else {
-    const uid = generateUserId();
+    uid = generateUserId();
     profiles[uid] = { name, pin, programType, accent };
     showToast('Account created!');
   }
-  saveProfiles();
+  saveProfile(uid);
   closeAddUser();
   renderProfileCards();
   const ml = document.getElementById('manageAccountsList');
@@ -2582,11 +2600,10 @@ function showToast(msg, type) {
 // ═══════════════════════════════════════════════════
 //  INIT
 // ═══════════════════════════════════════════════════
-migrateProfiles();
 loadProfilesFromFirebase();
 renderProfileCards();
 
-if (currentUser && profiles[currentUser]) {
+if (currentUser && hasProfile(currentUser)) {
   applyUserTheme(currentUser);
   document.getElementById('profileOverlay').classList.add('hidden');
   const crewBtn = document.getElementById('headerCrewBtn');
@@ -2594,6 +2611,7 @@ if (currentUser && profiles[currentUser]) {
   loadUserData();
 } else {
   currentUser = null;
+  localStorage.removeItem('ar_currentUser'); // e.g. a stale "null" left by the old PIN bug
 }
 </script>
 </body>
